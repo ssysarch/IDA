@@ -1,0 +1,25 @@
+-- Abstract control model; not a proof of the RTL or published IDA.
+MODULE main
+IVAR
+  event : {start, irq_enter, irq_exit, fault, finish, idle};
+  complete : boolean;
+VAR
+  state : {IDLE, MEASURE, PAUSED, INVALID};
+DEFINE
+  auth := state = MEASURE & event = finish & complete;
+ASSIGN
+  init(state) := IDLE;
+  next(state) := case
+    state = IDLE & event = start : MEASURE;
+    state = MEASURE & (event = fault | event = start | event = irq_exit) : INVALID;
+    state = MEASURE & event = irq_enter : PAUSED;
+    state = MEASURE & event = finish : IDLE;
+    state = PAUSED & (event = fault | event = start | event = irq_enter | event = finish) : INVALID;
+    state = PAUSED & event = irq_exit : MEASURE;
+    state = INVALID & event = finish : IDLE;
+    TRUE : state;
+  esac;
+LTLSPEC G (auth -> (state = MEASURE & complete))
+LTLSPEC G (state = PAUSED -> !auth)
+LTLSPEC G (state = INVALID -> !auth)
+LTLSPEC G ((state = MEASURE & event = fault) -> X (state = INVALID))
